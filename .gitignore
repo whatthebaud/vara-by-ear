@@ -1,0 +1,6 @@
+dev-tools/
+live/
+decoded/
+__pycache__/
+*.pyc
+phrases.bin
