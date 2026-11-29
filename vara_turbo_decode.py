@@ -51,6 +51,7 @@ Requires numpy, scipy, numba and soundfile.
 import argparse
 import binascii
 import struct
+from functools import lru_cache
 from math import gcd
 
 import numpy as np
@@ -607,6 +608,7 @@ def marker_other(rnd, row):
     return out
 
 
+@lru_cache(maxsize=16)
 def build_levels(upto, table_state, bandwidth=500):
     """Levels 1..upto of one bandwidth. Each bandwidth draws its own tables from the same seed."""
     rnd = Rnd().at(table_state)
@@ -619,6 +621,7 @@ def build_levels(upto, table_state, bandwidth=500):
     return levels
 
 
+@lru_cache(maxsize=16)
 def whitening(count, state):
     rnd = Rnd().at(state)
     return np.array([rnd.draw(2) for _ in range(count)], np.uint8)
@@ -809,20 +812,32 @@ OVERSAMPLE = 4          # frequency points per tone spacing
 STEPS = 8               # time points per symbol
 
 
+_TONES = {}                 # tone spectra already computed for the audio being decoded, by symbol length
+
+
 def tone_power(x, level):
-    """Power at every (eighth of a symbol, quarter of a tone spacing) around the level's tones."""
+    """Power at every (eighth of a symbol, quarter of a tone spacing) around the level's tones.
+    Levels with the same symbol length share one computation: it is made once, over the
+    whole audio band, and each level takes its own slice."""
     length = 16 * level.sps
     hop, size = length // STEPS, length * OVERSAMPLE
     spacing = OVERSAMPLE                                  # frequency points per tone bin
     lo, hi = (level.first - 4) * spacing, (level.last + 5) * spacing
-    count = max(0, (len(x) - length) // hop)        # audio shorter than one analysis window gives no rows
-    out = np.zeros((count, hi - lo), np.float32)
-    index = np.arange(length)
-    for start in range(0, count, 2048):
-        stop = min(count, start + 2048)
-        frames = x[(np.arange(start, stop) * hop)[:, None] + index[None, :]]
-        out[start:stop] = np.abs(np.fft.rfft(frames, size, axis=1)[:, lo:hi]) ** 2
-    return out, lo
+    wide_lo, wide_hi = int(150 * level.sps / 3000) * spacing, int(3100 * level.sps / 3000 + 1) * spacing
+    key = (id(x), len(x), level.sps)
+    if key not in _TONES or lo < wide_lo or hi > wide_hi:
+        if lo < wide_lo or hi > wide_hi:
+            wide_lo, wide_hi = min(lo, wide_lo), max(hi, wide_hi)
+        count = max(0, (len(x) - length) // hop)        # audio shorter than one analysis window gives no rows
+        out = np.zeros((count, wide_hi - wide_lo), np.float32)
+        index = np.arange(length)
+        for start in range(0, count, 2048):
+            stop = min(count, start + 2048)
+            frames = x[(np.arange(start, stop) * hop)[:, None] + index[None, :]]
+            out[start:stop] = np.abs(np.fft.rfft(frames, size, axis=1)[:, wide_lo:wide_hi]) ** 2
+        _TONES[key] = (out, wide_lo, x)                   # the audio is kept with it, so its identity cannot be reused
+    out, wide_lo, _ = _TONES[key]
+    return out[:, lo - wide_lo:hi - wide_lo], lo
 
 
 def tone_bins(level):
@@ -1044,6 +1059,7 @@ def learn_seeds(x, say, keep=None):
     follow. They differ in the interleavers, so each tied candidate is used to
     decode the frames, and only the true one yields bits for which some
     whitening seed makes the checksums pass."""
+    _TONES.clear()
     for number in (1, 2, 3):
         row = ROWS_500[number - 1]
         tone, clear = strongest_tone(x, row)
@@ -1174,6 +1190,7 @@ PSK_POINTS = {1: [1, -1], 2: [1, 1j, -1j, -1],
 MARKER_SHIFT = 0                  # a marker position v from the table is frame symbol v (found by test: sync is exact only then)
 
 
+@lru_cache(maxsize=16)
 def psk_phasors(white_state):
     """The PSK phase table: 13 carriers by 471 symbols, drawn from the whitening seed's own stream."""
     rnd = Rnd().at(white_state)
@@ -1210,15 +1227,25 @@ def carrier_delays(count):
 
 
 class Spectrum:
-    """Brings any carrier of the recording to a 3000 Hz complex baseband."""
+    """Brings any carrier of the recording to a 3000 Hz complex baseband. The audio's
+    spectrum is taken once; each carrier is then the 3000 Hz of it around that carrier,
+    turned back into samples."""
 
     def __init__(self, x):
         self.x = x[:len(x) // 16 * 16]
-        self.n = np.arange(len(self.x))
+        self.all = np.fft.fft(self.x)
+        self.seen = {}
 
     def baseband(self, center_hz):
-        mixed = self.x * np.exp(-2j * np.pi * center_hz * self.n / 48000.0)
-        return 2.0 * signal.resample_poly(mixed, 1, 16)
+        if center_hz not in self.seen:
+            n, m = len(self.x), len(self.x) // 16
+            k = int(round(center_hz * n / 48000.0))
+            part = np.zeros(m, complex)
+            half = m // 2
+            part[:half] = self.all[np.arange(k, k + half) % n]         # the carrier and above it
+            part[m - half:] = self.all[np.arange(k - half, k) % n]     # below it (wrapping past zero for low carriers)
+            self.seen[center_hz] = 2.0 * np.fft.ifft(part) * (m / n)
+        return self.seen[center_hz]
 
 
 def psk_receive(spectrum, level, phasors, white, say=None):
@@ -1306,6 +1333,7 @@ OFDM_STRIDE = 1152 // OFDM_HOP     # one symbol (1024 + 128 samples) in grid ste
 OFDM_MARKER_SHIFT = 2              # a marker position v from the table is frame row v - 2 (found by test: sync is exact only then)
 
 
+@lru_cache(maxsize=16)
 def ofdm_phasors(white_state):
     """The OFDM phase table, 128 bins by 469 symbols, taken in order from the
     65,000-value data table (the whitening seed's own stream)."""
@@ -2574,6 +2602,7 @@ def decode_all(x, a, table_state, white_state):
     looked for: the code spreads every packet over the whole frame, so a
     frame with part missing can decode from the rest."""
     wanted = [int(v) for v in a.levels.split(",")]
+    _TONES.clear()
     pad = int(PAD_SECONDS * 48000)
     length = len(x)
     x = np.concatenate([np.zeros(pad, np.float32), x, np.zeros(pad, np.float32)])
