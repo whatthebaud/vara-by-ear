@@ -69,6 +69,14 @@ import re
 COLOR = False             # set from --color; when on, every line printed is colored by what it says
 
 
+ON_STEP = None             # called as ON_STEP(done, total, what) at each stage of a decode, when set
+
+
+def _step(done, total, what):
+    if ON_STEP is not None:
+        ON_STEP(done, total, what)
+
+
 def _rgb(r, g, b):
     return f"\033[38;2;{r};{g};{b}m"
 
@@ -328,9 +336,21 @@ def show(a, x, name):
     cols = width - 12
     duration = max(len(x) / 48000.0, 1e-3)               # an empty recording still gets its (empty) panels
 
-    def working(what=""):
-        """A line that says what is being done, replaced by the next one."""
-        builtins.print(f"\r\033[K" + (f"  {_AMBER}●{_RESET} {_DIM}{what}{_RESET}" if what else ""), end="", flush=True)
+    def working(what="", done=None, total=None):
+        """A line that says what is being done, with a bar when the stage is known; replaced by the next one."""
+        if not what:
+            builtins.print("\r\033[K", end="", flush=True)
+            return
+        bar = ""
+        if total:
+            cells = 28
+            lit = min(cells, int(cells * done / total))
+            bar = _gradient("━" * lit) + _FAINT + "━" * (cells - lit) + _RESET + f" {_BOLD}{min(99, 100 * done // total):3d}%{_RESET}  " if lit else _FAINT + "━" * cells + _RESET + f" {_BOLD}  0%{_RESET}  "
+        room = max(10, width - 52)
+        builtins.print(f"\r\033[K  {_AMBER}●{_RESET} {bar}{_DIM}{what[:room]}{_RESET}", end="", flush=True)
+
+    global ON_STEP
+    ON_STEP = lambda done, total, what: working(what, done, total)
 
     said, kept = [], {}
     if a.seeds:
@@ -346,6 +366,7 @@ def show(a, x, name):
         table_state, white_state = learned
     working("decoding")
     events = decode_all(x, a, table_state, white_state)
+    ON_STEP = None
     working()
 
     # The picture is drawn as wide as what was found: 500 Hz transmissions get a closer view.
@@ -1062,6 +1083,7 @@ def learn_seeds(x, say, keep=None):
     _TONES.clear()
     for number in (1, 2, 3):
         row = ROWS_500[number - 1]
+        _step(number - 1, 3, f"finding the seeds: 65,536 candidates against level {number} frames")
         tone, clear = strongest_tone(x, row)
         hits = score_table_states(number, tone, clear)
         if keep is not None:
@@ -2602,6 +2624,9 @@ def decode_all(x, a, table_state, white_state):
     looked for: the code spreads every packet over the whole frame, so a
     frame with part missing can decode from the rest."""
     wanted = [int(v) for v in a.levels.split(",")]
+    # Stages, for reporting progress: one per level looked for, then callsign frames, control frames and the tone.
+    done = 0
+    total = sum(1 for b in (int(v) for v in a.bw.split(",")) for n in range(1, LADDER.get(b, 0) + 1) if n in wanted) + (4 if a.control else 0)
     _TONES.clear()
     pad = int(PAD_SECONDS * 48000)
     length = len(x)
@@ -2626,6 +2651,8 @@ def decode_all(x, a, table_state, white_state):
         for v, level in table.items():
             if level.kind != "psk" or v not in wanted:
                 continue
+            done += 1
+            _step(done, total, f"{bandwidth} Hz level {v}, PSK")
             if spectrum is None:
                 spectrum, phasors = Spectrum(x), psk_phasors(white_state)
             for when, offset, quality, frame in psk_receive(spectrum, level, phasors, white):
@@ -2636,6 +2663,8 @@ def decode_all(x, a, table_state, white_state):
         for v, level in table.items():
             if level.kind != "ofdm" or v not in wanted:
                 continue
+            done += 1
+            _step(done, total, f"{bandwidth} Hz level {v}, OFDM")
             if ofdm_table is None:
                 ofdm_table = ofdm_phasors(white_state)
             for when, offset, quality, frame, how in ofdm_receive(grids, x, level, ofdm_table, white, a.receiver):
@@ -2646,10 +2675,13 @@ def decode_all(x, a, table_state, white_state):
         for v, level in table.items():
             if level.kind != "fsk" or v not in wanted:
                 continue
+            done += 1
+            _step(done, total, f"{bandwidth} Hz level {v}, tone-shift")
             for when, offset, hits, frame in find_and_decode(x, level, white):
                 span = (level.symbols - 1) * 16 * level.sps / 48000.0
                 events.append((when, "data", (bandwidth, v, span, frame), f"{bandwidth} Hz level {v}  offset {offset:+6.1f} Hz  pilots {hits}/24  {describe(frame, a.show)}"))
     if a.control:
+        _step(done + 1, total, "callsign frames")
         # The frame that follows a CQ: row 15 of the table, the caller's callsign.
         for when, offset, hits, frame in find_and_decode(x, levels[15], white, accept_clean=True):
             verified = not frame.startswith(b"UNVERIFIED")
@@ -2662,6 +2694,7 @@ def decode_all(x, a, table_state, white_state):
         # Tone-shift data frames are also single tones on the control grid: anything
         # that overlaps a frame already decoded is not a control frame.
         busy = [(w, w + v[2]) for w, _, v, _ in events]
+        _step(done + 2, total, "control frames: searching 16.7 million states for each codeword")
         track = ControlTrack(x)
         seconds = (2048 // STEPS) / 48000.0
         frames = find_control_frames(track, busy)
@@ -2790,6 +2823,7 @@ def decode_all(x, a, table_state, white_state):
             who = f"; caller {caller}" if caller else ""
             events.append((start * seconds, "control", (seed, True), f"control frame  {CODE_NAMES[code]}  (sent by the {side}; format 2, {score}/14 tones; session key 0x{seed:06x}{callee}{who})"
                            + (raw_pairs(start) if RAW and start in matched_pairs else "")))
+        _step(done + 4, total, "Morse identification and tuning tone")
         for when, kind, text in keyed_tone(x):
             if kind == "morse":
                 events.append((when, "morse", (text, True), f"Morse identification at 1500 Hz: {text}"))
