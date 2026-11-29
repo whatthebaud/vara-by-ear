@@ -1,10 +1,13 @@
-# GNU Radio block
+# GNU Radio blocks
 
-A sink block that decodes VARA HF. It is Python only: no C++ and no build step.
+Two blocks, both Python only (no C++ and no build step):
 
-![The example flowgraph running in GNU Radio Companion, with decoded frames in the console](../../docs/gnuradio.png)
+- **VARA HF Decoder**: audio in, decoded frames out as messages.
+- **VARA HF Display**: a table of the decoded frames for a QT GUI flowgraph.
 
-Tested in GNU Radio 3.10.12 and in the development branch (3.11), from Python
+![The example flowgraph's blocks, and its window while decoding: a waterfall above a table of decoded frames](../../docs/gnuradio.png)
+
+Tested in GNU Radio 3.10.12 and in the 3.11 development branch, from Python
 flowgraphs and from GNU Radio Companion.
 
 ## Setup
@@ -13,8 +16,9 @@ flowgraphs and from GNU Radio Companion.
     export GRC_BLOCKS_PATH="/path/to/vara-by-ear/integrations/gnuradio:${GRC_BLOCKS_PATH}"
     gnuradio-companion vara_by_ear_example.grc
 
-`vara_by_ear_example.grc` plays `sample.flac` into the block and prints what it
-decodes. In your own flowgraphs, look for **VARA HF Decoder** under **[VARA]**.
+`vara_by_ear_example.grc` plays `sample.flac` into the decoder and shows a
+waterfall and the table of frames. In your own flowgraphs, both blocks are
+under **[VARA]**.
 
 ## Ports
 
@@ -23,6 +27,8 @@ decodes. In your own flowgraphs, look for **VARA HF Decoder** under **[VARA]**.
 - **text** (message): one line per decoded event.
 - **frames** (message): a dictionary per event: `timestamp`, `clock`,
   `offset_s`, `kind`, and `text` with the frame's full details.
+
+The display's **frames** input takes the decoder's **frames** output.
 
 ## Behavior
 

@@ -1,33 +1,30 @@
 options:
   parameters:
+    alias: ''
     author: whatthebaud
     catch_exceptions: 'True'
-    category: '[GRC Hier Blocks]'
-    cmake_opt: ''
     comment: ''
-    copyright: ''
+    copyright: null
     description: Decodes VARA HF from sample.flac
-    gen_cmake: 'On'
     gen_linking: dynamic
-    generator_class_name: PythonNoGuiGenerator
-    generator_module: gnuradio.grc.workflows.python_nogui
-    hier_block_src_path: '.:'
+    generate_options: qt_gui
+    generator_class_name: PythonQtGuiGenerator
+    generator_module: gnuradio.grc.workflows.python_qt_gui
+    hier_block_src_path: null
+    id: vara_by_ear_example
     max_nouts: '0'
-    placement: (0,0)
+    output_language: python
     qt_qss_theme: ''
     realtime_scheduling: ''
-    run_command: '{python} -u {filename}'
-    sizing_mode: fixed
-    thread_safe_setters: ''
-    window_size: (1000,1000)
-    generate_options: no_gui
-    id: vara_by_ear_example
-    output_language: python
     run: 'True'
-    run_options: run
-    title: vara-by-ear example
+    run_command: '{python} -u {filename}'
+    thread_safe_setters: ''
+    title: vara-by-ear
   states:
-    coordinate: [8, 8]
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [16, 16]
     rotation: 0
     state: enabled
 
@@ -35,42 +32,28 @@ blocks:
 - name: samp_rate
   id: variable
   parameters:
+    comment: ''
     value: '8000'
   states:
-    coordinate: [300, 12]
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [232, 16]
     rotation: 0
     state: enabled
-- name: blocks_wavfile_source_0
-  id: blocks_wavfile_source
-  parameters:
-    file: ../../sample.flac
-    nchan: '1'
-    repeat: 'True'
-  states:
-    coordinate: [40, 180]
-    rotation: 0
-    state: enabled
-- name: blocks_throttle2_0
-  id: blocks_throttle2
-  parameters:
-    ignoretag: 'True'
-    limit: auto
-    maximum: '0.1'
-    samples_per_second: samp_rate
-    type: float
-    vlen: '1'
-  states:
-    coordinate: [300, 172]
-    rotation: 0
-    state: enabled
-- name: vara_by_ear_decoder_0
+- name: decoder
   id: vara_by_ear_decoder
   parameters:
+    affinity: ''
+    alias: ''
     bw: '"500"'
+    comment: ''
     control: 'True'
     dictionary: '""'
     levels: '"1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17"'
     log_stdout: 'False'
+    maxoutbuf: '0'
+    minoutbuf: '0'
     raw: 'False'
     receiver: '"loop"'
     samp_rate: samp_rate
@@ -78,23 +61,134 @@ blocks:
     seeds: '""'
     window: '24.0'
   states:
-    coordinate: [560, 172]
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [496, 212]
     rotation: 0
     state: enabled
-- name: blocks_message_debug_0
-  id: blocks_message_debug
+- name: display
+  id: vara_by_ear_display
   parameters:
-    en_uvec: 'True'
-    log_level: info
+    affinity: ''
+    alias: ''
+    comment: ''
+    gui_hint: 1,0,1,1
+    rows: '500'
+    title: '"VARA HF, decoded"'
   states:
-    coordinate: [840, 172]
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [800, 228]
+    rotation: 0
+    state: enabled
+- name: pace
+  id: blocks_throttle2
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    ignoretag: 'True'
+    limit: auto
+    maximum: '0.1'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    samples_per_second: samp_rate
+    type: float
+    vlen: '1'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [256, 220]
+    rotation: 0
+    state: enabled
+- name: source
+  id: blocks_wavfile_source
+  parameters:
+    affinity: ''
+    alias: ''
+    comment: ''
+    file: ../../sample.flac
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    nchan: '1'
+    repeat: 'True'
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [16, 228]
+    rotation: 0
+    state: enabled
+- name: waterfall
+  id: qtgui_waterfall_sink_x
+  parameters:
+    affinity: ''
+    alias: ''
+    alpha1: '1.0'
+    alpha10: '1.0'
+    alpha2: '1.0'
+    alpha3: '1.0'
+    alpha4: '1.0'
+    alpha5: '1.0'
+    alpha6: '1.0'
+    alpha7: '1.0'
+    alpha8: '1.0'
+    alpha9: '1.0'
+    axislabels: 'True'
+    bw: samp_rate
+    color1: '0'
+    color10: '0'
+    color2: '0'
+    color3: '0'
+    color4: '0'
+    color5: '0'
+    color6: '0'
+    color7: '0'
+    color8: '0'
+    color9: '0'
+    comment: ''
+    fc: '0'
+    fftsize: '2048'
+    freqhalf: 'False'
+    grid: 'False'
+    gui_hint: 0,0,1,1
+    int_max: '-20'
+    int_min: '-110'
+    label1: ''
+    label10: ''
+    label2: ''
+    label3: ''
+    label4: ''
+    label5: ''
+    label6: ''
+    label7: ''
+    label8: ''
+    label9: ''
+    legend: 'False'
+    maxoutbuf: '0'
+    minoutbuf: '0'
+    name: '"sample.flac"'
+    nconnections: '1'
+    showports: 'False'
+    type: float
+    update_time: '0.10'
+    wintype: window.WIN_BLACKMAN_hARRIS
+  states:
+    bus_sink: false
+    bus_source: false
+    bus_structure: null
+    coordinate: [496, 380]
     rotation: 0
     state: enabled
 
 connections:
-- [blocks_wavfile_source_0, '0', blocks_throttle2_0, '0']
-- [blocks_throttle2_0, '0', vara_by_ear_decoder_0, '0']
-- [vara_by_ear_decoder_0, text, blocks_message_debug_0, print]
+- [decoder, frames, display, frames]
+- [pace, '0', decoder, '0']
+- [pace, '0', waterfall, '0']
+- [source, '0', pace, '0']
 
 metadata:
   file_format: 1

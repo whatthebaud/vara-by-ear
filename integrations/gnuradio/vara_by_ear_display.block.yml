@@ -1,0 +1,43 @@
+id: vara_by_ear_display
+label: VARA HF Display
+category: '[VARA]'
+flags: [python]
+
+parameters:
+- id: title
+  label: Title
+  dtype: string
+  default: '"VARA HF, decoded"'
+- id: rows
+  label: Rows kept
+  dtype: int
+  default: '500'
+  hide: part
+- id: gui_hint
+  label: GUI Hint
+  dtype: gui_hint
+  hide: part
+
+inputs:
+- label: frames
+  domain: message
+  id: frames
+  optional: true
+
+templates:
+  imports: import vara_by_ear_display
+  make: |-
+    <%
+        win = 'self._%s_win' % id
+    %>\
+    ${win} = vara_by_ear_display.vara_display(${title}, ${rows}, self)
+    self.${id} = ${win}
+    ${gui_hint() % win}
+
+documentation: |-
+  A table of decoded VARA HF frames for a QT GUI flowgraph: when each frame
+  arrived, what kind it is, how well it was received and what it says.
+
+  Connect its frames input to the frames output of the VARA HF Decoder.
+
+file_format: 1
