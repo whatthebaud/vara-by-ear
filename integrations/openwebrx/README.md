@@ -1,38 +1,45 @@
-# OpenWebRX+ (`vara_owrx_stream.py`, `owrx_plugin.py`)
+# OpenWebRX+
 
-**Status: not yet run inside OpenWebRX.** `vara_owrx_stream.py` is tested on
-its own (audio in, JSON lines out). `owrx_plugin.py` and the steps below were
-written from OpenWebRX+'s structure and have not been tried against it. Treat
-them as a starting point.
+Adds two digital modes to OpenWebRX+, **VARA HF** and **VARA HF 500**. Decoded
+frames appear in the digital-modes text panel.
 
-## The stream filter
+![OpenWebRX+ tuned to a VARA HF signal, with decoded frames in the text panel](../../docs/openwebrx.png)
 
-`vara_owrx_stream.py` reads 16-bit mono audio on standard input at any sample
-rate and writes one line per decoded event, as JSON or (`--text`) plain text:
+Tested against the current OpenWebRX+ source (with its csdr and pycsdr), fed
+from a recording played as a receiver.
 
-    some-audio-source | python3 integrations/openwebrx/vara_owrx_stream.py --rate 12000 --text
+## Install
 
-- It looks for 500 Hz transmissions unless told otherwise (`--bw 500,2300,2750`).
-  More bandwidths cost more time; with all three and every level, decoding runs
-  slower than the audio arrives on an ordinary processor.
-- Learned seeds are kept in `~/.cache/vara-by-ear/seeds.txt`, so later runs
-  start decoding at once. Delete the file to learn them again, or give
-  `--seed-cache ''` to keep nothing.
-- If the install folder cannot be written, the phrase list cannot be learned on
-  first run and compressed text is shown as sent. Run
-  `python3 learn_phrases.py` once as a user who can write there.
+1. Put the stream filter on the path as `vara-by-ear-stream`, for the user
+   OpenWebRX+ runs as:
 
-## Wiring it into OpenWebRX+
+       printf '#!/bin/sh\nexec python3 /opt/vara-by-ear/integrations/openwebrx/vara_owrx_stream.py "$@"\n' \
+           | sudo tee /usr/local/bin/vara-by-ear-stream && sudo chmod +x /usr/local/bin/vara-by-ear-stream
 
-`owrx_plugin.py` provides `VaraDecoderModule` (a `pycsdr` `PopenModule` that
-runs the stream filter) and `get_owrx_modes()` (two `DigitalMode` entries,
-`vara` and `vara500`).
+2. Copy `vara.py` into OpenWebRX+ as `csdr/chain/vara.py`.
+3. Apply `openwebrx-plus.patch` in the OpenWebRX+ folder (`patch -p1 < openwebrx-plus.patch`).
+   It adds the two modes, selects the decoder for them and adds a feature
+   check for the command.
+4. Run `python3 learn_phrases.py` once in the vara-by-ear folder as a user who
+   can write there, so compressed text can be expanded.
+5. Restart OpenWebRX+. The modes are under **DIG**.
 
-1. Put this repository on the OpenWebRX host, for example at
-   `/opt/vara-by-ear`, with numpy, scipy, numba and soundfile available to
-   OpenWebRX's Python.
-2. Register a feature check in `owrx/feature.py` that returns true when
-   `/opt/vara-by-ear/integrations/openwebrx/vara_owrx_stream.py` exists.
-3. Add the modes from `get_owrx_modes()` to `Modes.mappings` in `owrx/modes.py`.
-4. In `owrx/dsp.py`, where secondary demodulators are chosen, map `vara` and
-   `vara500` to `VaraDecoderModule(sample_rate=...)` followed by `JsonParser`.
+## Notes
+
+- **VARA HF 500** looks only for 500 Hz transmissions and keeps up easily.
+  **VARA HF** looks for all three bandwidths; on a slower machine it can fall
+  behind the audio, and says so in the panel.
+- Seeds learned from the air are kept in `~/.cache/vara-by-ear/seeds.txt` of
+  the user OpenWebRX+ runs as, so later sessions decode at once.
+- The patch is against OpenWebRX+ as of November 2026. If it no longer applies,
+  the three edits are small: one entry each in `owrx/modes.py`,
+  `owrx/dsp.py` and `owrx/feature.py`.
+
+## The stream filter on its own
+
+`vara_owrx_stream.py` reads audio on standard input at any sample rate and
+writes one line per decoded event:
+
+    some-audio-source | python3 integrations/openwebrx/vara_owrx_stream.py --rate 12000 --text --compact
+
+`--format f32` takes 32-bit float samples; without `--text` the output is JSON.

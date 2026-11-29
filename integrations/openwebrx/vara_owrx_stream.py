@@ -38,6 +38,18 @@ def wav_header(first):
     return rate, max(1, channels), first[44:]
 
 
+def compact(kind, text):
+    """One short line for an event: kind, how well it was received, and what it says."""
+    import re
+    first = re.sub(r"  \[[^\]]+\]", "", text.splitlines()[0])
+    if kind not in ("data", "callsign", "control", "morse", "tuning"):
+        return first
+    label, reception, says, small = (re.sub(r"\033\[[0-9;]*m", "", part) for part in decoder._row(kind, first))
+    got = re.match(r"\s*(\d+/\d+)", reception)
+    plain = lambda part: re.sub(r"[^\x20-\x7e]+", "", part).strip()          # web text panels may lack the symbols
+    return "  ".join(part for part in (plain(label), got.group(1) if got else "", plain(says), plain(small)) if part)
+
+
 def default_cache():
     return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "vara-by-ear", "seeds.txt")
 
@@ -88,6 +100,9 @@ def main():
     p.add_argument("--no-control", dest="control", action="store_false")
     p.add_argument("--dictionary", default="")
     p.add_argument("--text", dest="json", action="store_false", help="plain text lines, not JSON")
+    p.add_argument("--format", choices=("s16", "f32"), default="s16", help="raw input samples: 16-bit integers (the default) or 32-bit floats")
+    p.add_argument("--brief", action="store_true", help="with --text: one line per event, without its details")
+    p.add_argument("--compact", action="store_true", help="with --text: one short line per event (time, kind, reception, contents), for narrow displays")
     a = p.parse_args()
     load_phrases(a.dictionary)
 
@@ -111,15 +126,16 @@ def main():
             if a.json:
                 print(json.dumps({"mode": "VARA", "timestamp": int(when * 1000), "kind": kind, "text": text}, ensure_ascii=False), flush=True)
             else:
-                print(f"{time.strftime('%H:%M:%S', time.localtime(when))}  {text}", flush=True)
+                print(f"{time.strftime('%H:%M:%S', time.localtime(when))}  {compact(kind, text) if a.compact else text.splitlines()[0] if a.brief else text}", flush=True)
 
     if seeds is None:
         publish([(0.0, "status", "waiting for tone-shift frames to learn the seeds from")])
-    width, spare = 2 * channels, rest
+    size, kind, scale = (4, "<f4", 1.0) if a.format == "f32" and not wav_rate else (2, "<i2", 32768.0)
+    width, spare = size * channels, rest
     while True:
         usable = len(spare) // width * width
         if usable:
-            samples = np.frombuffer(spare[:usable], "<i2").reshape(-1, channels)[:, 0].astype(np.float32) / 32768.0
+            samples = np.frombuffer(spare[:usable], kind).reshape(-1, channels)[:, 0].astype(np.float32) / scale
             publish(engine.feed(samples))
         more = sys.stdin.buffer.read(max(4096, rate * width // 2))
         if not more:

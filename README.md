@@ -67,9 +67,11 @@ dial frequency in kHz, 1.5 kHz below the center of the signal:
 |---|---|
 | [GNU Radio](integrations/gnuradio/) | A decoder block, a display block and an example flowgraph. Tested in 3.10 and the 3.11 development branch. |
 | [GQRX, SDR++ and pipes](integrations/sdr/) | Feeds UDP audio or any pipe into the decoder, at any sample rate. |
-| [OpenWebRX+](integrations/openwebrx/) | A stream filter and a plugin. Not yet run inside OpenWebRX. |
+| [OpenWebRX+](integrations/openwebrx/) | Two digital modes, added with a small patch. Tested against the current source. |
 
 ![The GNU Radio example: its blocks, and its window while decoding](docs/gnuradio.png)
+
+![OpenWebRX+ decoding a VARA HF signal](docs/openwebrx.png)
 
 ## 📦 What it decodes
 

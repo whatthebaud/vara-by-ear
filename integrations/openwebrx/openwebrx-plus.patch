@@ -1,0 +1,53 @@
+diff --git a/owrx/dsp.py b/owrx/dsp.py
+index ea58e16..43b1a37 100644
+--- a/owrx/dsp.py
++++ b/owrx/dsp.py
+@@ -746,6 +746,9 @@ class DspManager(SdrSourceEventClient, ClientDemodulatorSecondaryDspEventClient)
+         elif mod == "rtty85":
+             from csdr.chain.digimodes import RttyDemodulator
+             return RttyDemodulator(50, 85, invert=True)
++        elif mod in ("vara", "vara500"):
++            from csdr.chain.vara import VaraDemodulator
++            return VaraDemodulator("500" if mod == "vara500" else "500,2300,2750")
+         elif mod == "sitorb":
+             from csdr.chain.digimodes import SitorBDemodulator
+             return SitorBDemodulator(100, 170 + 40)
+diff --git a/owrx/feature.py b/owrx/feature.py
+index 48ae908..9c83a73 100644
+--- a/owrx/feature.py
++++ b/owrx/feature.py
+@@ -112,6 +112,7 @@ class FeatureDetector(object):
+         "hdradio": ["nrsc5"],
+         "rigcontrol": ["hamlib"],
+         "skimmer": ["csdr_skimmer"],
++        "vara_by_ear": ["vara_by_ear"],
+         "sonde": ["sonde_rs"],
+         "mp3": ["lame"],
+         "lora": ["lorarx"],
+@@ -910,6 +911,13 @@ class FeatureDetector(object):
+         """
+         return self.command_is_runnable("rigctl -V")
+ 
++    def has_vara_by_ear(self):
++        """
++        OpenWebRX uses [vara-by-ear](https://github.com/whatthebaud/vara-by-ear)
++        to decode VARA HF. Put its `vara-by-ear-stream` command on the path.
++        """
++        return self.command_is_runnable("vara-by-ear-stream --help")
++
+     def has_csdr_skimmer(self):
+         """
+         OpenWebRX uses the [CSDR Skimmer](https://github.com/luarvique/csdr-skimmer)
+diff --git a/owrx/modes.py b/owrx/modes.py
+index 7b44da8..6a3b2b4 100644
+--- a/owrx/modes.py
++++ b/owrx/modes.py
+@@ -159,6 +159,8 @@ class Modes(object):
+         AnalogMode("drm", "DRM", bandpass=Bandpass(-5000, 5000), requirements=["drm"], squelch=False),
+         AnalogMode("dab", "DAB", bandpass=None, ifRate=2048000, requirements=["dab"], squelch=False),
+         AnalogMode("hdr", "HDR", bandpass=Bandpass(-200000, 200000), requirements=["hdradio"], squelch=False),
++        DigitalMode("vara500", "VARA HF 500", underlying=["usb"], bandpass=Bandpass(1150, 1850), requirements=["vara_by_ear"], squelch=False),
++        DigitalMode("vara", "VARA HF", underlying=["usb"], bandpass=Bandpass(100, 2900), requirements=["vara_by_ear"], squelch=False),
+         DigitalMode("bpsk31", "BPSK31", underlying=["usb"]),
+         DigitalMode("bpsk63", "BPSK63", underlying=["usb"]),
+         DigitalMode("rtty170", "RTTY-170 (45)", underlying=["usb", "lsb"]),
