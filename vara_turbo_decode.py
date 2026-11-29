@@ -2949,7 +2949,7 @@ class LiveDecoder:
             if kind == "control" and hold is not None and when > length - hold:
                 continue
             absolute = origin / self.rate + when
-            mark = (kind, round(absolute / 0.5), "" if kind == "control" else text.split("  [")[0][-40:])
+            mark = (kind, round(absolute / 0.5), "" if kind == "control" else text.split("\n")[0].split("  [")[0][-40:])
             if any(m[0] == kind and abs(m[1] - mark[1]) <= 1 and m[2] == mark[2] for m in self.seen):
                 continue
             self.seen[mark] = True

@@ -61,6 +61,16 @@ dial frequency in kHz, 1.5 kHz below the center of the signal:
     python3 kiwirecorder.py -s KIWI_HOST -p 8073 -f 7105 -m usb -L 300 -H 2700 \
         --nc --ncomp -r 48000 -q | python3 vara_turbo_decode.py -
 
+## 🔌 Integrations
+
+| | |
+|---|---|
+| [GNU Radio](integrations/gnuradio/) | A sink block and an example flowgraph. Tested in 3.10 and the development branch. |
+| [GQRX, SDR++ and pipes](integrations/sdr/) | Feeds UDP audio or any pipe into the decoder, at any sample rate. |
+| [OpenWebRX+](integrations/openwebrx/) | A stream filter and a plugin. Not yet run inside OpenWebRX. |
+
+![The GNU Radio block decoding in GNU Radio Companion](docs/gnuradio.png)
+
 ## 📦 What it decodes
 
 | | | |

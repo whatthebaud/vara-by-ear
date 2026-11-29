@@ -1,0 +1,102 @@
+id: vara_by_ear_decoder
+label: VARA HF Decoder
+category: '[VARA]'
+
+parameters:
+- id: samp_rate
+  label: Sample Rate (Hz)
+  dtype: int
+  default: '48000'
+- id: bw
+  label: Bandwidths (Hz)
+  dtype: string
+  default: '"500"'
+- id: levels
+  label: Levels
+  dtype: string
+  hide: part
+  default: '"1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17"'
+- id: seeds
+  label: Seeds (TABLE,WHITENING hex)
+  dtype: string
+  default: '""'
+- id: receiver
+  label: OFDM Receiver
+  dtype: enum
+  hide: part
+  options: ['"loop"', '"trellis"', '"plain"']
+  option_labels: [Iterative Loop, Trellis, Plain]
+  default: '"loop"'
+- id: control
+  label: Decode Control & CQ
+  dtype: bool
+  hide: part
+  default: 'True'
+- id: window
+  label: Window (s)
+  dtype: real
+  hide: part
+  default: '24.0'
+- id: dictionary
+  label: Phrase file
+  dtype: string
+  hide: part
+  default: '""'
+- id: seed_cache
+  label: Seed cache
+  dtype: string
+  hide: part
+  default: '"~/.cache/vara-by-ear/seeds.txt"'
+- id: raw
+  label: Raw frame bytes
+  dtype: bool
+  hide: part
+  default: 'False'
+- id: log_stdout
+  label: Print to Console
+  dtype: bool
+  hide: part
+  default: 'True'
+
+inputs:
+- label: in
+  domain: stream
+  dtype: float
+  vlen: 1
+
+outputs:
+- label: text
+  domain: message
+  id: text
+  optional: true
+- label: frames
+  domain: message
+  id: frames
+  optional: true
+
+templates:
+  imports: import vara_by_ear
+  make: >-
+    vara_by_ear.vara_decoder(
+        samp_rate=${samp_rate},
+        bw=${bw},
+        levels=${levels},
+        seeds=${seeds},
+        receiver=${receiver},
+        control=${control},
+        window=${window},
+        dictionary=${dictionary},
+        seed_cache=__import__("os").path.expanduser(${seed_cache}),
+        raw=${raw},
+        log_stdout=${log_stdout},
+    )
+
+documentation: |-
+  Decodes VARA HF transmissions (data frames, CQ/callsigns, control frames, and
+  Morse ID) from upper-sideband audio centered on 1500 Hz.
+
+  Runs DSP and Numba turbo decoding in a background process so work() never
+  blocks the GNU Radio scheduler. If Seeds is left blank, learned seeds are
+  kept in the seed cache file after they are first found.
+
+file_format: 1
